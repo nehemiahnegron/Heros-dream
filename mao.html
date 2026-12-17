@@ -319,6 +319,7 @@ function runEv(a){
     case 'held':if(threeOK&&avatars[a.i])setHeld(avatars[a.i],a.item);break;
     case 'win':if(a.i===ME)sfx('mao');break;
     case 'suitChange':suitChangeFx(a.s,a.i);break;
+    case 'restart':document.querySelectorAll('.overlay').forEach(o=>o.remove());clearPile();$('#notice').classList.remove('show');break;
     case 'gameover':gameOverLocal(a.scores,a.winner);break;
   }
 }
@@ -1024,8 +1025,26 @@ async function roundWon(i){
 }
 function gameOverLocal(scores,winner){
   const rows=scores.map((p,i)=>`<li>${i===winner?'🏆 ':''}${i===ME?'You':p.name} — ${p.score}</li>`).join('');
-  const ov=overlay(`<div class="panel"><h2>🏆 ${winner===ME?'You win the game!':scores[winner].name+' wins the game!'}</h2><p class="sub">First to 5 rounds. Final score:</p><ul class="lobby">${rows}</ul><button class="btn" id="again">Play again</button></div>`);
+  const ov=overlay(`<div class="panel"><h2>🏆 ${winner===ME?'You win the game!':scores[winner].name+' wins the game!'}</h2><p class="sub">First to 5 rounds. Final score:</p><ul class="lobby">${rows}</ul>${NET.mode!=='client'?'<button class="btn" id="restart">Start over</button><p class="sub" style="margin:8px 0 0">Rules you’ve learned stay learned. The game goes back to the original rules.</p>':'<p class="sub">Waiting for the host to start over…</p>'}<button class="btn ghost" id="again" style="margin-top:10px">New game (forget everything)</button></div>`);
+  if(NET.mode!=='client')ov.querySelector('#restart').onclick=()=>{ov.remove();restartGame();};
   ov.querySelector('#again').onclick=()=>location.reload();
+}
+/* start over: keep every rule the player has learned, but the game goes back to the original rules */
+function restartGame(){
+  if(NET.mode==='client')return;
+  // learned custom rules come back into play; the random ones the player never learned are dropped
+  S.rules=S.rules.filter(r=>S.discovered.has('c:'+r.id));
+  S.gameOver=false;S.round=0;S.roundOver=true;S.started=false;S.lastWinner=null;S.dealer=3;
+  S.deck=[];S.pile=[];S.pileN=0;S.chain=0;S.dir=1;S.skip=false;S.calledSuit=null;
+  S.staged=null;S.openViolation=null;S.mao=null;S.poo=false;S.paused=false;S.falseQueued=false;S.ignoreMao=false;S.pendingPunish=null;
+  S.penPending=0;S.penaltyChain=Promise.resolve();
+  players.forEach(p=>{p.score=0;p.hand=[];p.item=null;});
+  document.querySelectorAll('.overlay').forEach(o=>o.remove());
+  clearPile();
+  emit('restart');
+  mod('<b>Starting over.</b> You keep what you’ve learned. The rules are back to the start.');
+  render();
+  itemRush(shuffle([...ITEMS]).slice(0,4),true).then(newRound);
 }
 async function gameLoop(){
   if(S.gameOver)return;
